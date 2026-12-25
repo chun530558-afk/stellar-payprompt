@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PayPrompt — Pay-Per-Prompt AI Gateway on Stellar Testnet</title>
+  <meta name="description" content="Ditch $20/mo AI subscriptions. Pay tiny XLM micropayments per prompt on Stellar Testnet with 3-5s finality and near-zero fees." />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- Stellar JS SDK v13 & Freighter API v3 via jsDelivr CDN (zero build step) -->
+  <script src="https://cdn.jsdelivr.net/npm/@stellar/stellar-sdk@13/dist/stellar-sdk.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@stellar/freighter-api@3/build/index.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow-1" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow-2" aria-hidden="true"></div>
+
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">⚡</div>
+        <div>
+          <div class="brand-name">PayPrompt</div>
+          <div class="brand-sub">Micropayment AI Gateway</div>
+        </div>
+      </div>
+
+      <div class="topbar-badges">
+        <span class="badge badge-stellar" id="networkBadge">
+          <span class="dot dot-live"></span>
+          Powered by Stellar Testnet
+        </span>
+        <span class="badge badge-fee" title="Stellar base fee is 100 stroops per operation">
+          Fee: 0.00001 XLM
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-layout">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow">DoraHacks · Stellar Hacks: Full Orbit</div>
+        <h1>Pay per prompt, <span class="gradient-text">not $20/month.</span></h1>
+        <p class="hero-desc">
+          Unlock AI answers with tiny XLM micropayments settled directly on the
+          <strong>Stellar Testnet</strong> in 3–5 seconds for ~0.00001 XLM in network fees.
+          No account signup. No subscription lock-in. Try in one click — no wallet extension required.
+        </p>
+
+        <div class="hero-metrics">
+          <div class="metric-pill">
+            <span class="metric-val">3–5s</span>
+            <span class="metric-label">Ledger Finality</span>
+          </div>
+          <div class="metric-pill">
+            <span class="metric-val">0.00001 XLM</span>
+            <span class="metric-label">Base Network Fee</span>
+          </div>
+          <div class="metric-pill">
+            <span class="metric-val">Atomic</span>
+            <span class="metric-label">Multi-Op Splits</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Wallet Card -->
+      <aside class="card wallet-card" aria-label="Wallet Connection">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Testnet Wallet</h2>
+            <p class="card-subtitle" id="walletModeLabel">Not connected — start in 1 click</p>
+          </div>
+          <span class="status-pill status-idle" id="walletStatusPill">Disconnected</span>
+        </div>
+
+        <div class="wallet-actions" id="walletConnectControls">
+          <button class="btn btn-primary btn-full" id="btnDemoWallet" type="button">
+            <span class="btn-icon">🚀</span>
+            <span>One-Click Demo Wallet (Auto-Fund via Friendbot)</span>
+          </button>
+          <button class="btn btn-secondary btn-full" id="btnFreighterWallet" type="button">
+            <span class="btn-icon">🦊</span>
+            <span id="freighterBtnText">Connect Freighter Wallet (Testnet)</span>
+          </button>
+        </div>
+
+        <div class="wallet-details hidden" id="walletDetails">
+          <div class="balance-row">
+            <div>
+              <div class="label-xs">Available Balance</div>
+              <div class="balance-amount">
+                <span id="walletBalance">0.0000</span>
+                <span class="unit">XLM</span>
+              </div>
+            </div>
+            <div class="wallet-mini-stats">
+              <div><span class="label-xs">Spent</span><strong id="sessionSpent">0.00 XLM</strong></div>
+              <div><span class="label-xs">Unlocked</span><strong id="sessionUnlocked">0</strong></div>
+            </div>
+          </div>
+
+          <div class="address-box">
+            <div class="label-xs">Public Key (Testnet)</div>
+            <div class="address-row">
+              <code id="walletAddressShort">—</code>
+              <div class="address-btns">
+                <button class="icon-btn" id="btnCopyAddress" type="button" title="Copy public key">Copy</button>
+                <a class="icon-btn" id="linkAccountExplorer" href="#" target="_blank" rel="noopener noreferrer" title="View on Stellar Expert">Explorer ↗</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="wallet-footer-actions">
+            <button class="btn btn-ghost btn-sm" id="btnRefreshBalance" type="button">↻ Refresh</button>
+            <button class="btn btn-ghost btn-sm" id="btnNewDemoWallet" type="button">New Demo Key</button>
+            <button class="btn btn-ghost btn-sm" id="btnDisconnect" type="button">Disconnect</button>
+          </div>
+        </div>
+
+        <div class="testnet-notice">
+          <strong>Testnet Only:</strong> Uses ephemeral Stellar Testnet keys funded by Friendbot. Never import Mainnet keys or real funds.
+        </div>
+      </aside>
+    </section>
+
+    <!-- Mode Switcher Tabs -->
+    <nav class="mode-tabs" role="tablist" aria-label="PayPrompt Demos">
+      <button class="tab-btn active" role="tab" aria-selected="true" data-tab="prompts" id="tabPrompts" type="button">
+        <span>💬 Pay-Per-Prompt Gateway</span>
+        <span class="tab-tag">Core Flow</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="split" id="tabSplit" type="button">
+        <span>🔀 Atomic Split Payment</span>
+        <span class="tab-tag">3 Ops / 1 Tx</span>
+      </button>
+    </nav>
+
+    <!-- TAB 1: Core Pay-Per-Prompt Gateway -->
+    <section class="workspace-grid" id="panelPrompts" role="tabpanel" aria-labelledby="tabPrompts">
+      <!-- Left Column: Prompt Selector & Custom Input -->
+      <div class="col-left">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">1. Choose a Prompt</h2>
+              <p class="card-subtitle">Each prompt is metered in tiny XLM amounts and verified on Stellar Horizon before unlocking.</p>
+            </div>
+          </div>
+
+          <div class="prompt-list" id="promptList" role="radiogroup" aria-label="Curated Prompts">
+            <!-- Populated by app.js -->
+          </div>
+
+          <div class="divider"><span>or ask a custom question</span></div>
+
+          <div class="custom-prompt-box" id="customPromptBox">
+            <div class="custom-header">
+              <label for="customPromptInput" class="custom-label">Custom Question (Demo Responder)</label>
+              <span class="price-chip">0.05 XLM</span>
+            </div>
+            <textarea
+              id="customPromptInput"
+              rows="2"
+              maxlength="240"
+              placeholder="e.g., How could a newsroom charge 0.02 XLM per article summary on Stellar?"
+            ></textarea>
+            <div class="custom-hint">
+              <span class="demo-badge">Honest Demo Mode</span>
+              Custom prompts use a transparent local deterministic responder (no paid external LLM API key) — the Stellar Testnet payment &amp; Horizon verification are 100% real.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Checkout Quote, Live Confirmation & Unlocked Answer -->
+      <div class="col-right">
+        <!-- Payment & Confirmation Card -->
+        <div class="card checkout-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">2. Settle on Stellar Testnet</h2>
+              <p class="card-subtitle">Build, sign, submit &amp; confirm via Horizon before unlocking.</p>
+            </div>
+            <span class="badge badge-memo" id="checkoutMemo">MEMO: PP-1</span>
+          </div>
+
+          <div class="quote-box">
+            <div class="quote-prompt-label">Selected Prompt</div>
+            <div class="quote-prompt-text" id="selectedPromptTitle">Select a prompt on the left</div>
+
+            <div class="quote-breakdown">
+              <div class="quote-row">
+                <span>Prompt Price</span>
+                <strong id="quotePrice">0.05 XLM</strong>
+              </div>
+              <div class="quote-row">
+                <span>Stellar Network Fee (100 stroops)</span>
+                <span>0.00001 XLM</span>
+              </div>
+              <div class="quote-row">
+                <span>Gateway Treasury (Testnet)</span>
+                <code id="gatewayAddressShort">Initializing…</code>
+              </div>
+            </div>
+          </div>
+
+          <!-- Transaction Progress Stepper -->
+          <div class="tx-stepper hidden" id="txStepper" aria-live="polite">
+            <div class="stepper-header">
+              <div class="stepper-title" id="txStageTitle">Submitting transaction to Stellar Testnet…</div>
+              <div class="stepper-timer" id="txTimer">0.0s</div>
+            </div>
+            <ol class="steps-list">
+              <li class="step-item" id="stepBuild"><span class="step-dot"></span>Build Payment Tx</li>
+              <li class="step-item" id="stepSign"><span class="step-dot"></span>Sign (Wallet)</li>
+              <li class="step-item" id="stepSubmit"><span class="step-dot"></span>Submit to Horizon</li>
+              <li class="step-item" id="stepConfirm"><span class="step-dot"></span>Poll &amp; Confirm Ledger</li>
+            </ol>
+            <div class="stepper-detail" id="txStageDetail">Waiting for Stellar consensus (3–5s)…</div>
+          </div>
+
+          <div class="error-banner hidden" id="txErrorBanner" role="alert"></div>
+
+          <button class="btn btn-pay btn-full" id="btnPayAndUnlock" type="button">
+            <span id="payBtnLabel">Pay 0.05 XLM &amp; Unlock Answer</span>
+          </button>
+        </div>
+
+        <!-- Unlocked Answer Card -->
+        <div class="card answer-card" id="answerCard">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">3. Unlocked AI Answer</h2>
+              <p class="card-subtitle" id="answerSubtitle">Locked until Horizon confirms your Testnet payment</p>
+            </div>
+            <span class="status-pill status-locked" id="answerStatusPill">🔒 Locked</span>
+          </div>
+
+          <div class="answer-empty" id="answerEmpty">
+            <div class="lock-icon" aria-hidden="true">🔐</div>
+            <p>Pay a tiny XLM micropayment above to unlock the full answer with verifiable on-chain proof.</p>
+          </div>
+
+          <div class="answer-unlocked hidden" id="answerUnlocked">
+            <div class="answer-meta-bar" id="answerMetaBar">
+              <span class="verified-chip">✓ Payment Verified on Ledger #<span id="proofLedger">—</span></span>
+              <span class="proof-time" id="proofElapsed">Confirmed in 0.0s</span>
+              <span class="source-chip" id="proofSourceTag">Curated Answer</span>
+            </div>
+
+            <div class="answer-question" id="answerQuestionEcho"></div>
+            <div class="answer-body" id="answerBody"></div>
+
+            <div class="tx-proof-box">
+              <div class="proof-row">
+                <span class="label-xs">Transaction Hash</span>
+                <div class="proof-hash-wrap">
+                  <code id="proofTxHash">—</code>
+                  <button class="icon-btn" id="btnCopyTxHash" type="button">Copy</button>
+                </div>
+              </div>
+              <div class="proof-links">
+                <a class="proof-link" id="linkTxExplorer" href="#" target="_blank" rel="noopener noreferrer">
+                  Inspect on Stellar Expert (Testnet) ↗
+                </a>
+                <a class="proof-link" id="linkTxHorizon" href="#" target="_blank" rel="noopener noreferrer">
+                  Raw Horizon JSON ↗
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Secondary Demo — Atomic Split Payment (Multi-Operation Tx) -->
+    <section class="split-section hidden" id="panelSplit" role="tabpanel" aria-labelledby="tabSplit">
+      <div class="card split-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Atomic Revenue Split — One Stellar Transaction, 3 Payment Operations</h2>
+            <p class="card-subtitle">
+              Stellar supports up to 100 operations inside a single atomic transaction — no smart contract needed.
+              When a user pays for an AI answer, revenue splits instantaneously across the model provider, gateway, and dataset treasury.
+            </p>
+          </div>
+          <span class="badge badge-stellar">Multi-Op Native Feature</span>
+        </div>
+
+        <div class="split-grid">
+          <div class="split-controls">
+            <div class="input-group">
+              <label for="splitTotalInput">Total Prompt Payment (XLM)</label>
+              <input id="splitTotalInput" type="number" min="0.05" max="10" step="0.05" value="0.20" />
+            </div>
+
+            <div class="split-recipients" id="splitRecipients">
+              <div class="recipient-row">
+                <div>
+                  <div class="rec-name">1. Model Inference Provider</div>
+                  <code class="rec-addr" id="splitAddr0">Initializing…</code>
+                </div>
+                <div class="rec-inputs">
+                  <input class="pct-input" id="splitPct0" type="number" min="1" max="98" value="70" aria-label="Model Provider percentage" />%
+                  <span class="rec-xlm" id="splitAmt0">0.1400 XLM</span>
+                </div>
+              </div>
+
+              <div class="recipient-row">
+                <div>
+                  <div class="rec-name">2. PayPrompt Gateway Operator</div>
+                  <code class="rec-addr" id="splitAddr1">Initializing…</code>
+                </div>
+                <div class="rec-inputs">
+                  <input class="pct-input" id="splitPct1" type="number" min="1" max="98" value="20" aria-label="Gateway Operator percentage" />%
+                  <span class="rec-xlm" id="splitAmt1">0.0400 XLM</span>
+                </div>
+              </div>
+
+              <div class="recipient-row">
+                <div>
+                  <div class="rec-name">3. Open-Source Dataset Treasury</div>
+                  <code class="rec-addr" id="splitAddr2">Initializing…</code>
+                </div>
+                <div class="rec-inputs">
+                  <input class="pct-input" id="splitPct2" type="number" min="1" max="98" value="10" aria-label="Dataset Treasury percentage" />%
+                  <span class="rec-xlm" id="splitAmt2">0.0200 XLM</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="split-summary-bar">
+              <span>Total Split: <strong id="splitPctSum">100%</strong></span>
+              <span>Network Fee: <strong>0.00003 XLM</strong> (3 ops × 100 stroops)</span>
+            </div>
+
+            <div class="error-banner hidden" id="splitErrorBanner" role="alert"></div>
+
+            <button class="btn btn-pay btn-full" id="btnExecuteSplit" type="button">
+              Execute Atomic 3-Way Split on Testnet (0.20 XLM)
+            </button>
+          </div>
+
+          <div class="split-result-panel">
+            <div class="split-explainer">
+              <h3>Why this matters on Stellar</h3>
+              <ul>
+                <li><strong>All-or-Nothing Atomicity:</strong> Either all 3 payouts succeed in the same ledger close or none do.</li>
+                <li><strong>Zero Smart Contract Overhead:</strong> Built directly into Stellar's L1 transaction envelope via <code>Operation.payment</code>.</li>
+                <li><strong>Sub-cent Economics:</strong> Splitting a 0.20 XLM micropayment costs just 0.00003 XLM total.</li>
+              </ul>
+            </div>
+
+            <div class="split-status hidden" id="splitStatusBox" aria-live="polite">
+              <div class="stepper-header">
+                <strong id="splitStatusTitle">Submitting 3-op transaction…</strong>
+                <span class="stepper-timer" id="splitTimer">0.0s</span>
+              </div>
+              <p class="stepper-detail" id="splitStatusDetail">Polling Horizon for confirmation…</p>
+            </div>
+
+            <div class="tx-proof-box hidden" id="splitProofBox">
+              <div class="answer-meta-bar">
+                <span class="verified-chip">✓ Atomic 3-Op Tx Confirmed (Ledger #<span id="splitProofLedger">—</span>)</span>
+                <span class="proof-time" id="splitProofOps">3 Operations</span>
+              </div>
+              <div class="proof-row">
+                <span class="label-xs">Transaction Hash</span>
+                <code id="splitProofHash">—</code>
+              </div>
+              <div class="proof-links">
+                <a class="proof-link" id="linkSplitExplorer" href="#" target="_blank" rel="noopener noreferrer">
+                  Inspect All 3 Operations on Stellar Expert ↗
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Payment History Section -->
+    <section class="card history-card" aria-label="Payment History">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">On-Chain Payment History</h2>
+          <p class="card-subtitle">Verified Stellar Testnet receipts recorded in this browser session.</p>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="btnClearHistory" type="button">Clear History</button>
+      </div>
+
+      <div class="history-empty" id="historyEmpty">
+        No payments yet. Connect the One-Click Demo Wallet and unlock a prompt to see live Testnet receipts here.
+      </div>
+
+      <div class="history-table-wrap hidden" id="historyTableWrap">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Type / Prompt</th>
+              <th>Amount</th>
+              <th>Ops</th>
+              <th>Ledger</th>
+              <th>Transaction Proof</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>PayPrompt · Built for <strong>DoraHacks Stellar Hacks: Full Orbit</strong></span>
+      <span>Stellar Testnet Only · Zero Build Step · Static HTML/CSS/JS</span>
+    </div>
+  </footer>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
